@@ -709,6 +709,52 @@ class TraitsCoverageTest extends TestCase
     }
 
     // ──────────────────────────────────────────────────────────────────────
+    //  TraitTagPgtoVinc — NT 2026.006 (gPgtoVinc / gPgto)
+    // ──────────────────────────────────────────────────────────────────────
+
+    public function test_tagPgtoVinc_attributes_and_children(): void
+    {
+        $std = new stdClass();
+        $std->nPag = '1';
+        $std->idTransacao = 'ACBS222000';
+        $std->tpMeioPgto = '17';
+        $std->CNPJReceb = '05730928000145';
+        $std->CNPJBasePSP = '05730928';
+        $gPgto = $this->make->tagPgtoVinc($std);
+
+        $this->assertInstanceOf(DOMElement::class, $gPgto);
+        $this->assertEquals('gPgto', $gPgto->nodeName);
+        $this->assertEquals('1', $gPgto->getAttribute('nPag'));
+        $this->assertEquals('ACBS222000', $gPgto->getAttribute('idTransacao'));
+        $this->assertEquals('17', $gPgto->getElementsByTagName('tpMeioPgto')->item(0)->nodeValue);
+        $this->assertEquals('05730928000145', $gPgto->getElementsByTagName('CNPJReceb')->item(0)->nodeValue);
+        $this->assertEquals('05730928', $gPgto->getElementsByTagName('CNPJBasePSP')->item(0)->nodeValue);
+    }
+
+    public function test_tagPgtoVinc_renders_wrapper_in_xml(): void
+    {
+        $make = new Make('PL_010h');
+        $this->buildMinimalNFe55($make);
+
+        $std = new stdClass();
+        $std->nPag = '1';
+        $std->idTransacao = 'TX-SPLIT-001';
+        $std->tpMeioPgto = '15';
+        $std->CNPJReceb = '05730928000145';
+        $std->CNPJBasePSP = '05730928';
+        $make->tagPgtoVinc($std);
+
+        $xml = $make->getXML();
+        $this->assertStringContainsString('<gPgtoVinc>', $xml);
+        $this->assertStringContainsString('<gPgto nPag="1" idTransacao="TX-SPLIT-001">', $xml);
+        $this->assertStringContainsString('<tpMeioPgto>15</tpMeioPgto>', $xml);
+        $this->assertStringContainsString('<CNPJReceb>05730928000145</CNPJReceb>', $xml);
+        $this->assertStringContainsString('<CNPJBasePSP>05730928</CNPJBasePSP>', $xml);
+        // NT 2025.002 pagamento antecipado NÃO é gPgtoVinc
+        $this->assertStringNotContainsString('<gPagAntecipado>', $xml);
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
     //  TraitTagInfAdic
     // ──────────────────────────────────────────────────────────────────────
 
@@ -1091,6 +1137,83 @@ class TraitsCoverageTest extends TestCase
     {
         // Valid key with mod=55 at position 20-21
         return '35220605730928000145550010000048661583302923';
+    }
+
+    protected function makeChaveNFe65(): string
+    {
+        // Valid key with mod=65 at position 20-21
+        return '35220605730928000145650010000048661583302923';
+    }
+
+    public function test_sefazVinculoPagamento(): void
+    {
+        $tools = $this->getTools();
+
+        $std = new stdClass();
+        $std->chNFe = $this->makeChaveNFe55();
+        $std->nSeqEvento = 1;
+        $std->nProt = '135260832643924';
+        $std->idTransacao = 'ACBS222000';
+        $std->tpMeioPgto = '15';
+        $std->cnpjRecebedor = '05730928000145';
+        $std->cnpjBasePSP = '00000000';
+        $tools->sefazVinculoPagamento($std);
+        $request = $tools->getRequest();
+
+        $this->assertStringContainsString('<tpEvento>110300</tpEvento>', $request);
+        $this->assertStringContainsString('<descEvento>Vinculação Pagamento</descEvento>', $request);
+        $this->assertStringContainsString('<tpAutor>1</tpAutor>', $request);
+        $this->assertStringContainsString('<verAplic>TestApp_1.0</verAplic>', $request);
+        $this->assertStringContainsString('<nProt>135260832643924</nProt>', $request);
+        $this->assertStringContainsString('idTransacao="ACBS222000"', $request);
+        $this->assertStringContainsString('<tpMeioPgto>15</tpMeioPgto>', $request);
+        $this->assertStringContainsString('<CNPJReceb>05730928000145</CNPJReceb>', $request);
+        $this->assertStringContainsString('<CNPJBasePSP>00000000</CNPJBasePSP>', $request);
+    }
+
+    public function test_sefazVinculoPagamento_accepts_CNPJ_aliases(): void
+    {
+        $tools = $this->getTools();
+
+        $std = new stdClass();
+        $std->chNFe = $this->makeChaveNFe55();
+        $std->nProt = '135260832643924';
+        $std->idTransacao = 'ALIAS-TX-01';
+        $std->tpMeioPgto = '18';
+        $std->CNPJReceb = '05730928000145';
+        $std->CNPJBasePSP = '05730928';
+        $tools->sefazVinculoPagamento($std);
+        $request = $tools->getRequest();
+
+        $this->assertStringContainsString('<tpEvento>110300</tpEvento>', $request);
+        $this->assertStringContainsString('idTransacao="ALIAS-TX-01"', $request);
+        $this->assertStringContainsString('<CNPJReceb>05730928000145</CNPJReceb>', $request);
+        $this->assertStringContainsString('<CNPJBasePSP>05730928</CNPJBasePSP>', $request);
+    }
+
+    public function test_sefazVinculoPagamento_modelo_65(): void
+    {
+        $tools = $this->getTools();
+        $tools->model(65);
+
+        try {
+            $std = new stdClass();
+            $std->chNFe = $this->makeChaveNFe65();
+            $std->nSeqEvento = 1;
+            $std->nProt = '135260832643924';
+            $std->idTransacao = 'ACBS222000';
+            $std->tpMeioPgto = '17';
+            $std->cnpjRecebedor = '05730928000145';
+            $std->cnpjBasePSP = '00000000';
+            $tools->sefazVinculoPagamento($std, 'NfceApp_1.0');
+            $request = $tools->getRequest();
+
+            $this->assertStringContainsString('<tpEvento>110300</tpEvento>', $request);
+            $this->assertStringContainsString('<verAplic>NfceApp_1.0</verAplic>', $request);
+            $this->assertStringContainsString('<tpMeioPgto>17</tpMeioPgto>', $request);
+        } finally {
+            $tools->model(55);
+        }
     }
 
     public function test_sefazSolApropCredPresumido(): void

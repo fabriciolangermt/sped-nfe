@@ -11,10 +11,10 @@ use NFePHP\Common\Strings;
  * @property Dom $dom
  * @property DOMElement $emit
  * @property DOMElement $enderEmit
+ * @property DOMElement $emitIdeAdicional
  * @property int $crt
  * @method equilizeParameters($std, $possible)
  */
-
 trait TraitTagEmit
 {
     /**
@@ -31,10 +31,11 @@ trait TraitTagEmit
             'IM',
             'CNAE',
             'CRT',
-            'tpRegimeIBSCBS',
             'CNPJ',
             'CPF',
-            'ISUFEmit'
+            'ISUFEmit',
+            'tpRegimeIBSCBS',
+            'cIndOpCN'
         ];
         $std = $this->equilizeParameters($std, $possible);
         $this->crt = $std->CRT;
@@ -112,13 +113,13 @@ trait TraitTagEmit
             true,
             $identificador . "Código de Regime Tributário do emitente"
         );
-        //NT 2026.005 v1.00
+        //PL_010h
         $this->dom->addChild(
             $this->emit,
             "tpRegimeIBSCBS",
             $std->tpRegimeIBSCBS,
             false,
-            $identificador . "Tipo de Regime de Apuração do IBS e da CBS"
+            $identificador . "ipo de Regime de Apuração do IBS e da CBS (tpRegimeIBSCBS)"
         );
         //NT 2005.002 v1.50
         $this->dom->addChild(
@@ -128,6 +129,17 @@ trait TraitTagEmit
             false,
             $identificador . "Inscrição do emitente da Suframa"
         );
+        if (!empty($std->cIndOpCN)) {
+            $gContranotaPR = $this->dom->createElement("gContranotaPR");
+            $this->dom->addChild(
+                $gContranotaPR,
+                "cIndOpCN",
+                $std->cIndOpCN,
+                true,
+                $identificador . "Código do tipo de operação da contranota de produtor rural"
+            );
+            $this->emit->appendChild($gContranotaPR);
+        }
         $this->buildEmit();
         return $this->emit;
     }
@@ -237,11 +249,47 @@ trait TraitTagEmit
     }
 
     /**
+     * Grupo de informações de Identificação Adicional
+     * tag NFe/infNFe/emit/gIdentificacaoAdicional C23 pai C01
+     */
+    public function tagEmitgIdentificacaoAdicional(stdClass $std): DOMElement
+    {
+        $possible = [
+            'CPFAdicional',
+            'CNPJAdicional',
+        ];
+        $std = $this->equilizeParameters($std, $possible);
+        $identificador = 'C23 gIdentificacaoAdicional -';
+        $ide = $this->dom->createElement("gIdentificacaoAdicional");
+        if (!empty($std->CPFAdicional)) {
+            $this->dom->addChild(
+                $ide,
+                "CPFAdicional",
+                Strings::onlyNumbers($std->CPFAdicional),
+                true,
+                "$identificador CPF do emitente"
+            );
+        } else {
+            $this->dom->addChild(
+                $ide,
+                "CNPJAdicional",
+                $std->CNPJAdicional,
+                true,
+                "$identificador CNPJ do emitente"
+            );
+        }
+        $this->emitIdeAdicional = $ide;
+        $this->buildEmit();
+        return $ide;
+    }
+
+    /**
      * Complementa a TAG emit
      */
     protected function buildEmit()
     {
-        if (!empty($this->emit) && !empty($this->enderEmit)) {
+        $ender = $this->emit->getElementsByTagName("enderEmit")->item(0);
+        if (!empty($this->emit) && !empty($this->enderEmit) && $ender === null) {
             $node = $this->emit->getElementsByTagName("IE")->item(0);
             if ($node === null) {
                 $node = $this->emit->getElementsByTagName("IEST")->item(0);
@@ -253,6 +301,14 @@ trait TraitTagEmit
                 $node = $this->emit->getElementsByTagName("CRT")->item(0);
             }
             $this->emit->insertBefore($this->enderEmit, $node);
+        }
+        if (!empty($this->emit) && !empty($this->emitIdeAdicional)) {
+            $node = $this->emit->getElementsByTagName("gContranotaPR")->item(0);
+            if ($node === null) {
+                $this->emit->appendChild($this->emitIdeAdicional);
+            } else {
+                $this->emit->insertBefore($this->emitIdeAdicional, $node);
+            }
         }
     }
 }

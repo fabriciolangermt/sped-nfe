@@ -53,6 +53,7 @@ trait TraitTagDet
             'cBenef',
             'tpCredPresIBSZFM',
             'EXTIPI',
+            'nDPI',
             'CFOP',
             'uCom',
             'qCom',
@@ -212,6 +213,14 @@ trait TraitTagDet
             false,
             "$identificador Preencher de acordo com o código EX da TIPI"
         );
+        //nDPI
+        $this->dom->addChild(
+            $prod,
+            "nDPI",
+            $std->nDPI,
+            false,
+            "$identificador Número do DPI - Demonstrativo de Produto Internado"
+        );
         $this->dom->addChild(
             $prod,
             "CFOP",
@@ -344,7 +353,7 @@ trait TraitTagDet
             false,
             "$identificador Indicador de fornecimento de bem móvel usado (indBemMovelUsado)"
         );
-        //NT 2026.005 v1.00
+        //PL_010h
         $this->dom->addChild(
             $prod,
             "cAtivSN",
