@@ -18,7 +18,9 @@ use DOMException;
 trait TraitTagDetIS
 {
     /**
-     * Grupo IS (Imposto selectivo) UB01 pai H01
+     * Grupo IS (Imposto Seletivo) UB01 pai H01
+     * NT 2026.013: os valores vão no grupo gIS, com os grupos gInfAlcool (teor alcoólico)
+     * e gRed (redução da alíquota). Sem vBCIS (ex.: CST 410) sai só CSTIS e cClassTribIS.
      * @param stdClass $std
      * @return DOMElement
      * @throws DOMException
@@ -30,10 +32,14 @@ trait TraitTagDetIS
             'CSTIS',
             'cClassTribIS',
             'vBCIS',
+            'pAlcool',
+            'vTotalAlcoolFornecido',
             'pIS',
-            'adRemIS', //irá mudar para adRemIS
+            'adRemIS',
             'uTrib',
             'qTrib',
+            'pRedAliqIS',
+            'pAliqEfetIS',
             'vIS'
         ];
         $std = $this->equilizeParameters($std, $possible);
@@ -57,52 +63,89 @@ trait TraitTagDetIS
             "$identificador Código de Classificação Tributária do Imposto Seletivo"
         );
         if (isset($std->vBCIS)) {
+            $gIS = $this->dom->createElement("gIS");
             $this->dom->addChild(
-                $is,
+                $gIS,
                 "vBCIS",
                 $this->conditionalNumberFormatting($std->vBCIS),
                 true,
                 "$identificador Valor da Base de Cálculo do Imposto Seletivo"
             );
+            if (isset($std->pAlcool)) {
+                $gInfAlcool = $this->dom->createElement("gInfAlcool");
+                $this->dom->addChild(
+                    $gInfAlcool,
+                    "pAlcool",
+                    $this->conditionalNumberFormatting($std->pAlcool, 2),
+                    true,
+                    "$identificador Teor alcoólico"
+                );
+                $this->dom->addChild(
+                    $gInfAlcool,
+                    "vTotalAlcoolFornecido",
+                    $this->conditionalNumberFormatting($std->vTotalAlcoolFornecido ?? null, 2),
+                    false,
+                    "$identificador Volume total de álcool fornecido no ano anterior"
+                );
+                $gIS->appendChild($gInfAlcool);
+            }
             $this->dom->addChild(
-                $is,
+                $gIS,
                 "pIS",
                 $this->conditionalNumberFormatting($std->pIS ?? 0, 4),
                 true,
                 "$identificador Alíquota do Imposto Seletivo"
             );
-            //NT 2005.002 v1.50 o campo pISEspec irá mudar para adRemIS
             $this->dom->addChild(
-                $is,
+                $gIS,
                 "adRemIS",
                 $this->conditionalNumberFormatting($std->adRemIS ?? null, 4),
                 false,
                 "$identificador Alíquota específica por unidade de medida apropriada (adRemIS)"
             );
-        }
-        if (!empty($std->uTrib) && !empty($std->qTrib)) {
+            if (!empty($std->uTrib) && !empty($std->qTrib)) {
+                $this->dom->addChild(
+                    $gIS,
+                    "uTrib",
+                    $std->uTrib,
+                    true,
+                    "$identificador Unidade de Medida Tributável"
+                );
+                $this->dom->addChild(
+                    $gIS,
+                    "qTrib",
+                    $this->conditionalNumberFormatting($std->qTrib, 4),
+                    true,
+                    "$identificador Quantidade com base no campo uTrib informado"
+                );
+            }
+            if (isset($std->pRedAliqIS)) {
+                $gRed = $this->dom->createElement("gRed");
+                $this->dom->addChild(
+                    $gRed,
+                    "pRedAliqIS",
+                    $this->conditionalNumberFormatting($std->pRedAliqIS, 4),
+                    true,
+                    "$identificador Percentual da redução da alíquota do Imposto Seletivo"
+                );
+                $this->dom->addChild(
+                    $gRed,
+                    "pAliqEfetIS",
+                    $this->conditionalNumberFormatting($std->pAliqEfetIS ?? 0, 4),
+                    true,
+                    "$identificador Alíquota efetiva do Imposto Seletivo"
+                );
+                $gIS->appendChild($gRed);
+            }
             $this->dom->addChild(
-                $is,
-                "uTrib",
-                $std->uTrib,
+                $gIS,
+                "vIS",
+                $this->conditionalNumberFormatting($std->vIS ?? 0),
                 true,
-                "$identificador Unidade de Medida Tributável"
+                "$identificador Valor do Imposto Seletivo calculado"
             );
-            $this->dom->addChild(
-                $is,
-                "qTrib",
-                $this->conditionalNumberFormatting($std->qTrib, 4),
-                true,
-                "$identificador Quantidade com base no campo uTrib informado"
-            );
+            $is->appendChild($gIS);
         }
-        $this->dom->addChild(
-            $is,
-            "vIS",
-            $this->conditionalNumberFormatting($std->vIS),
-            true,
-            "$identificador Valor do Imposto Seletivo calculado"
-        );
         $this->aIS[$std->item] = $is;
         return $is;
     }

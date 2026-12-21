@@ -317,6 +317,43 @@ class TraitsCoverageTest extends TestCase
         $this->assertEquals('5.0000', $is->getElementsByTagName('pIS')->item(0)->nodeValue);
         $this->assertEquals('1.5000', $is->getElementsByTagName('adRemIS')->item(0)->nodeValue);
         $this->assertEquals('5.00', $is->getElementsByTagName('vIS')->item(0)->nodeValue);
+        // NT 2026.013: valores dentro do gIS
+        $this->assertEquals('gIS', $is->getElementsByTagName('vBCIS')->item(0)->parentNode->tagName);
+        $this->assertEquals('gIS', $is->getElementsByTagName('vIS')->item(0)->parentNode->tagName);
+    }
+
+    public function test_tagIS_gIS_with_gInfAlcool_and_gRed(): void
+    {
+        $this->setupBaseTags();
+        $this->addProduct();
+
+        $std = new stdClass();
+        $std->item = 1;
+        $std->vTotTrib = '10.00';
+        $this->make->tagimposto($std);
+
+        $std = new stdClass();
+        $std->item = 1;
+        $std->CSTIS = '200';
+        $std->cClassTribIS = '200013';
+        $std->vBCIS = 100.00;
+        $std->pAlcool = 5.0;
+        $std->pIS = 4.2;
+        $std->pRedAliqIS = 40;
+        $std->pAliqEfetIS = 2.52;
+        $std->vIS = 2.52;
+        $is = $this->make->tagIS($std);
+
+        $gIS = $is->getElementsByTagName('gIS')->item(0);
+        $nomes = [];
+        foreach ($gIS->childNodes as $node) {
+            $nomes[] = $node->nodeName;
+        }
+        $this->assertEquals(['vBCIS', 'gInfAlcool', 'pIS', 'gRed', 'vIS'], $nomes);
+        $this->assertEquals('5.00', $is->getElementsByTagName('pAlcool')->item(0)->nodeValue);
+        $this->assertEmpty($is->getElementsByTagName('vTotalAlcoolFornecido')->item(0));
+        $this->assertEquals('40.0000', $is->getElementsByTagName('pRedAliqIS')->item(0)->nodeValue);
+        $this->assertEquals('2.5200', $is->getElementsByTagName('pAliqEfetIS')->item(0)->nodeValue);
     }
 
     public function test_tagIS_with_uTrib_and_qTrib(): void
@@ -333,6 +370,8 @@ class TraitsCoverageTest extends TestCase
         $std->item = 1;
         $std->CSTIS = '01';
         $std->cClassTribIS = '002';
+        $std->vBCIS = 15.00;
+        $std->adRemIS = 0.8000;
         $std->uTrib = 'LT';
         $std->qTrib = 10.0000;
         $std->vIS = 8.00;
@@ -361,6 +400,9 @@ class TraitsCoverageTest extends TestCase
         $is = $this->make->tagIS($std);
 
         $this->assertInstanceOf(\DOMElement::class, $is);
+        // sem vBCIS (ex.: CST 410) não há gIS
+        $this->assertEmpty($is->getElementsByTagName('gIS')->item(0));
+        $this->assertEmpty($is->getElementsByTagName('vIS')->item(0));
         // vBCIS should not be present
         $this->assertEmpty($is->getElementsByTagName('vBCIS')->item(0));
         // uTrib should not be present
