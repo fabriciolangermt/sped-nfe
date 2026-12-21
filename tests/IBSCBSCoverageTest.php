@@ -152,6 +152,28 @@ class IBSCBSCoverageTest extends NFeTestCase
         $this->assertStringContainsString('<vCBS>8.80</vCBS>', $xml);
     }
 
+    public function test_tagIBSCBS_gRedBC_only_cbs_emits_group(): void
+    {
+        $std = new \stdClass();
+        $std->item = 1;
+        $std->CST = '00';
+        $std->cClassTrib = '12345678';
+        $std->vBC = 100.00;
+        $std->gRedBC_vRedBCCBS = 5.00;
+        $std->gIBSUF_pIBSUF = 9.5000;
+        $std->gIBSUF_vIBSUF = 9.50;
+        $std->gIBSMun_pIBSMun = 3.5000;
+        $std->gIBSMun_vIBSMun = 3.50;
+        $std->gCBS_pCBS = 8.8000;
+        $std->gCBS_vCBS = 8.80;
+
+        $result = $this->make->tagIBSCBS($std);
+
+        $xml = $result->ownerDocument->saveXML($result);
+        $this->assertStringContainsString('<gRedBC>', $xml);
+        $this->assertStringContainsString('<vRedBCCBS>5.00</vRedBCCBS>', $xml);
+    }
+
     public function test_tagIBSCBS_without_vBC_no_gIBSCBS(): void
     {
         $std = new \stdClass();
@@ -1119,6 +1141,32 @@ class IBSCBSCoverageTest extends NFeTestCase
         $xml = $result->ownerDocument->saveXML($result);
         $this->assertStringContainsString('<gIBSCredPres>', $xml);
         $this->assertStringNotContainsString('<gCBSCredPres>', $xml);
+    }
+
+    public function test_taggCredPresOper_with_zero_vCredPres(): void
+    {
+        $std = new \stdClass();
+        $std->item = 1;
+        $std->vBCCredPres = 1000.00;
+        $std->cCredPres = '001';
+        $std->ibs_pCredPres = 5.0000;
+        $std->ibs_vCredPres = 0;
+        $std->cbs_pCredPres = 3.0000;
+        $std->cbs_vCredPres = 0;
+
+        $result = $this->make->taggCredPresOper($std);
+
+        $xml = $result->ownerDocument->saveXML($result);
+        $dom = new \DOMDocument();
+        $dom->loadXML($xml);
+        $gIBS = $dom->getElementsByTagName('gIBSCredPres')->item(0);
+        $this->assertNotNull($gIBS);
+        $this->assertSame('0.00', $gIBS->getElementsByTagName('vCredPres')->item(0)->nodeValue);
+        $this->assertNull($gIBS->getElementsByTagName('vCredPresCondSus')->item(0));
+        $gCBS = $dom->getElementsByTagName('gCBSCredPres')->item(0);
+        $this->assertNotNull($gCBS);
+        $this->assertSame('0.00', $gCBS->getElementsByTagName('vCredPres')->item(0)->nodeValue);
+        $this->assertNull($gCBS->getElementsByTagName('vCredPresCondSus')->item(0));
     }
 
     // =========================================================================
