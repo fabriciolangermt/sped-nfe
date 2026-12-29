@@ -1588,6 +1588,131 @@ class TraitsCoverageTest extends TestCase
         return $dom;
     }
 
+    // ──────────────────────────────────────────────────────────────────────
+    //  NT2026.012 - valor final do produto, do desconto e das despesas acessórias
+    // ──────────────────────────────────────────────────────────────────────
+
+    public function test_getXML_vProdFinal_follows_vProdLiq_and_liq_final_follow_each_field(): void
+    {
+        $dom = $this->renderWithFinalValues([
+            1 => [
+                'vProd' => '99.54', 'vUnComFinal' => '110.00', 'vProdFinal' => '110.00',
+                'vDesc' => '9.05', 'vDescLiq' => '9.05', 'vDescFinal' => '10.00',
+                'vFrete' => '18.10', 'vFreteLiq' => '18.10', 'vFreteFinal' => '20.00',
+            ],
+        ]);
+
+        $names = [];
+        foreach ($dom->getElementsByTagName('prod')->item(0)->childNodes as $node) {
+            $names[] = $node->nodeName;
+        }
+        $this->assertSame(
+            ['vProd', 'vUnComFinal', 'vProdFinal', 'cEANTrib'],
+            array_slice($names, array_search('vProd', $names), 4)
+        );
+        $this->assertSame(
+            ['vFrete', 'vFreteLiq', 'vFreteFinal', 'vDesc', 'vDescLiq', 'vDescFinal', 'indTot'],
+            array_slice($names, array_search('vFrete', $names), 7)
+        );
+        $this->assertSame('110.0000000000', $dom->getElementsByTagName('vUnComFinal')->item(0)->nodeValue);
+
+        $total = [];
+        foreach ($dom->getElementsByTagName('total')->item(0)->childNodes as $node) {
+            $total[] = $node->nodeName;
+        }
+        $this->assertSame(
+            ['vProdFinalTot', 'vDescLiqTot', 'vDescFinalTot', 'vFreteLiqTot', 'vFreteFinalTot', 'ICMSTot'],
+            array_slice($total, 0, 6)
+        );
+    }
+
+    public function test_getXML_final_totals_sum_only_items_that_inform(): void
+    {
+        $dom = $this->renderWithFinalValues([
+            1 => ['vProd' => '90.49', 'vUnComFinal' => '100.00', 'vProdFinal' => '100.00'],
+            2 => ['vProd' => '12.45', 'vUnComFinal' => '39.90', 'vProdFinal' => '13.77', 'qCom' => '0.3450'],
+            3 => ['vProd' => '50.00', 'vOutro' => '5.00', 'vOutroLiq' => '4.00', 'vOutroFinal' => null],
+        ]);
+
+        $this->assertSame(2, $dom->getElementsByTagName('vProdFinal')->length);
+        $this->assertSame('113.77', $dom->getElementsByTagName('vProdFinalTot')->item(0)->nodeValue);
+        //sem o final, o líquido também não vai (os dois formam a sequência)
+        $this->assertSame(0, $dom->getElementsByTagName('vOutroLiq')->length);
+        $this->assertSame(0, $dom->getElementsByTagName('vOutroLiqTot')->length);
+        $this->assertSame(0, $dom->getElementsByTagName('vDescFinalTot')->length);
+    }
+
+    public function test_getXML_without_final_values_keeps_old_layout(): void
+    {
+        $dom = $this->renderWithFinalValues([
+            1 => ['vProd' => '100.00', 'vDesc' => '10.00'],
+        ]);
+
+        foreach (array_merge(['vUnComFinal', 'vProdFinal', 'vDescLiq', 'vDescFinal'], array_map(
+            fn ($campo) => $campo . 'Tot',
+            Make::TOT_FINAL
+        )) as $tag) {
+            $this->assertSame(0, $dom->getElementsByTagName($tag)->length, $tag);
+        }
+    }
+
+    public function test_getXML_zero_final_values_are_informed(): void
+    {
+        //desconto de 100%: o produto e o desconto finais são iguais e o item não some do XML
+        $dom = $this->renderWithFinalValues([
+            1 => [
+                'vProd' => '110.00', 'vUnComFinal' => '110.00', 'vProdFinal' => '110.00',
+                'vDesc' => '110.00', 'vDescLiq' => '0.00', 'vDescFinal' => '110.00',
+            ],
+        ]);
+
+        $this->assertSame('0.00', $dom->getElementsByTagName('vDescLiq')->item(0)->nodeValue);
+        $this->assertSame('0.00', $dom->getElementsByTagName('vDescLiqTot')->item(0)->nodeValue);
+        $this->assertSame('110.00', $dom->getElementsByTagName('vDescFinalTot')->item(0)->nodeValue);
+    }
+
+    /**
+     * Helper: render a NFe whose items receive the NT2026.012 values
+     * @param array<int, array<string, ?string>> $items item => valores
+     */
+    private function renderWithFinalValues(array $items): \DOMDocument
+    {
+        $this->setupBaseTags();
+        foreach ($items as $item => $val) {
+            $std = new stdClass();
+            $std->item = $item;
+            $std->cProd = '00' . $item;
+            $std->cEAN = 'SEM GTIN';
+            $std->xProd = 'PRODUTO TESTE';
+            $std->NCM = '84719012';
+            $std->CFOP = '5102';
+            $std->uCom = 'UN';
+            $std->qCom = $val['qCom'] ?? '1.0000';
+            $std->vUnCom = $val['vProd'];
+            $std->cEANTrib = 'SEM GTIN';
+            $std->uTrib = 'UN';
+            $std->qTrib = $std->qCom;
+            $std->vUnTrib = $val['vProd'];
+            $std->indTot = 1;
+            unset($val['qCom']);
+            foreach ($val as $campo => $valor) {
+                $std->$campo = $valor;
+            }
+            $this->make->tagprod($std);
+            $this->addICMS($item);
+
+            $std = new stdClass();
+            $std->item = $item;
+            $std->vTotTrib = '0.00';
+            $this->make->tagimposto($std);
+        }
+        $this->addPayment();
+
+        $dom = new \DOMDocument();
+        $dom->loadXML($this->make->getXML());
+        return $dom;
+    }
+
     public function test_getXML_places_icms_previsto_pagto_antecip_inside_icms(): void
     {
         $this->setupBaseTags();

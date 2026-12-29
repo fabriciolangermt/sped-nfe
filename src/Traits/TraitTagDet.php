@@ -66,10 +66,20 @@ trait TraitTagDet
             'vUnTrib',
             'vUnComLiq',
             'vProdLiq',
+            'vUnComFinal',
+            'vProdFinal',
             'vFrete',
+            'vFreteLiq',
+            'vFreteFinal',
             'vSeg',
+            'vSegLiq',
+            'vSegFinal',
             'vDesc',
+            'vDescLiq',
+            'vDescFinal',
             'vOutro',
+            'vOutroLiq',
+            'vOutroFinal',
             'indTot',
             'indBemMovelUsado',
             'cAtivSN',
@@ -107,6 +117,16 @@ trait TraitTagDet
         $this->stdTot->vSeg += (float) $this->conditionalNumberFormatting($std->vSeg);
         $this->stdTot->vDesc += (float) $this->conditionalNumberFormatting($std->vDesc);
         $this->stdTot->vOutro += (float) $this->conditionalNumberFormatting($std->vOutro);
+        //NT2026.012 - totais finais e líquidos somam só o que vai para o XML do item
+        if ($this->hasProdFinal($std)) {
+            $this->addTotFinal('vProdFinal', $std->vProdFinal);
+        }
+        foreach (['vFrete', 'vSeg', 'vDesc', 'vOutro'] as $campo) {
+            if ($this->hasLiqFinal($std, $campo)) {
+                $this->addTotFinal($campo . 'Liq', $std->{$campo . 'Liq'});
+                $this->addTotFinal($campo . 'Final', $std->{$campo . 'Final'});
+            }
+        }
         $cean = !empty($std->cEAN) ? trim(strtoupper($std->cEAN)) : '';
         $ceantrib = !empty($std->cEANTrib) ? trim(strtoupper($std->cEANTrib)) : '';
         if ($this->checkgtin) {
@@ -273,6 +293,23 @@ trait TraitTagDet
                 "$identificador Valor Líquido do Produto ou Serviço (sem tributos)"
             );
         }
+        //NT2026.012 - sequência I11d, valor final do produto
+        if ($this->hasProdFinal($std)) {
+            $this->dom->addChild(
+                $prod,
+                "vUnComFinal",
+                $this->conditionalNumberFormatting($std->vUnComFinal, 10),
+                true,
+                "$identificador Valor Unitário Final do Produto ou Serviço"
+            );
+            $this->dom->addChild(
+                $prod,
+                "vProdFinal",
+                $this->conditionalNumberFormatting($std->vProdFinal),
+                true,
+                "$identificador Valor Final do Produto ou Serviço"
+            );
+        }
         $this->dom->addChild(
             $prod,
             "cEANTrib",
@@ -318,6 +355,23 @@ trait TraitTagDet
             false,
             "$identificador Valor Total do Frete (vFrete)"
         );
+        //NT2026.012 - valor líquido e final, junto do campo original
+        if ($this->hasLiqFinal($std, 'vFrete')) {
+            $this->dom->addChild(
+                $prod,
+                "vFreteLiq",
+                $this->conditionalNumberFormatting($std->vFreteLiq),
+                true,
+                "$identificador Valor Líquido (Frete) sem tributos (vFreteLiq)"
+            );
+            $this->dom->addChild(
+                $prod,
+                "vFreteFinal",
+                $this->conditionalNumberFormatting($std->vFreteFinal),
+                true,
+                "$identificador Valor Final (Frete) (vFreteFinal)"
+            );
+        }
         $this->dom->addChild(
             $prod,
             "vSeg",
@@ -325,6 +379,23 @@ trait TraitTagDet
             false,
             "$identificador Valor Total do Seguro (vSeg)"
         );
+        //NT2026.012 - valor líquido e final, junto do campo original
+        if ($this->hasLiqFinal($std, 'vSeg')) {
+            $this->dom->addChild(
+                $prod,
+                "vSegLiq",
+                $this->conditionalNumberFormatting($std->vSegLiq),
+                true,
+                "$identificador Valor Líquido (Seguro) sem tributos (vSegLiq)"
+            );
+            $this->dom->addChild(
+                $prod,
+                "vSegFinal",
+                $this->conditionalNumberFormatting($std->vSegFinal),
+                true,
+                "$identificador Valor Final (Seguro) (vSegFinal)"
+            );
+        }
         $this->dom->addChild(
             $prod,
             "vDesc",
@@ -332,6 +403,23 @@ trait TraitTagDet
             false,
             "$identificador Valor do Desconto (vDesc)"
         );
+        //NT2026.012 - valor líquido e final, junto do campo original
+        if ($this->hasLiqFinal($std, 'vDesc')) {
+            $this->dom->addChild(
+                $prod,
+                "vDescLiq",
+                $this->conditionalNumberFormatting($std->vDescLiq),
+                true,
+                "$identificador Valor Líquido (Desconto) sem tributos (vDescLiq)"
+            );
+            $this->dom->addChild(
+                $prod,
+                "vDescFinal",
+                $this->conditionalNumberFormatting($std->vDescFinal),
+                true,
+                "$identificador Valor Final (Desconto) (vDescFinal)"
+            );
+        }
         $this->dom->addChild(
             $prod,
             "vOutro",
@@ -339,6 +427,23 @@ trait TraitTagDet
             false,
             "$identificador Outras despesas acessórias (vOutro)"
         );
+        //NT2026.012 - valor líquido e final, junto do campo original
+        if ($this->hasLiqFinal($std, 'vOutro')) {
+            $this->dom->addChild(
+                $prod,
+                "vOutroLiq",
+                $this->conditionalNumberFormatting($std->vOutroLiq),
+                true,
+                "$identificador Valor Líquido (Outras despesas acessórias) sem tributos (vOutroLiq)"
+            );
+            $this->dom->addChild(
+                $prod,
+                "vOutroFinal",
+                $this->conditionalNumberFormatting($std->vOutroFinal),
+                true,
+                "$identificador Valor Final (Outras despesas acessórias) (vOutroFinal)"
+            );
+        }
         $this->dom->addChild(
             $prod,
             "indTot",
@@ -784,5 +889,34 @@ trait TraitTagDet
         }
         $this->aDetExport[$std->item][] = $detExport;
         return $detExport;
+    }
+
+    /**
+     * NT2026.012 - o item informa a sequência I11d (vUnComFinal e vProdFinal)
+     */
+    protected function hasProdFinal(stdClass $std): bool
+    {
+        return isset($std->vUnComFinal) && $std->vUnComFinal !== ''
+            && isset($std->vProdFinal) && $std->vProdFinal !== '';
+    }
+
+    /**
+     * NT2026.012 - o item informa o valor líquido e o final do campo (vFrete, vSeg, vDesc ou vOutro),
+     * que só existem junto do campo original
+     */
+    protected function hasLiqFinal(stdClass $std, string $campo): bool
+    {
+        return !empty($std->$campo)
+            && isset($std->{$campo . 'Liq'}) && $std->{$campo . 'Liq'} !== ''
+            && isset($std->{$campo . 'Final'}) && $std->{$campo . 'Final'} !== '';
+    }
+
+    /**
+     * NT2026.012 - soma do total final ou líquido; o total só vai para o XML quando algum item informou
+     */
+    protected function addTotFinal(string $campo, $valor): void
+    {
+        $this->stdTot->$campo = ($this->stdTot->$campo ?? 0)
+            + (float) $this->conditionalNumberFormatting($valor);
     }
 }

@@ -85,6 +85,19 @@ final class Make
     public const METHOD_CALCULATION_V1 = 1; //by values, calculate vItem and vNFTot
     public const METHOD_CALCULATION_V2 = 2; //by tags, calculate vItem and vNFTot
 
+    //NT2026.012 - totais W01b a W01j, na ordem do leiaute (campo do item; a tag é o campo + 'Tot')
+    public const TOT_FINAL = [
+        'W01b' => 'vProdFinal',
+        'W01c' => 'vDescLiq',
+        'W01d' => 'vDescFinal',
+        'W01e' => 'vFreteLiq',
+        'W01f' => 'vFreteFinal',
+        'W01g' => 'vSegLiq',
+        'W01h' => 'vSegFinal',
+        'W01i' => 'vOutroLiq',
+        'W01j' => 'vOutroFinal',
+    ];
+
     protected int $schema; //esta propriedade da classe estabelece qual é a versão do schema sendo considerado
     protected int $tpAmb = 2;
     protected int $crt;
@@ -297,6 +310,10 @@ final class Make
         $this->stdTot->vIS = 0;
         $this->stdTot->vNFTot = null;
         $this->stdTot->vNFTotCalculated = null;
+        //NT2026.012 - totais finais e líquidos (null: nenhum item informou)
+        foreach (self::TOT_FINAL as $campo) {
+            $this->stdTot->$campo = null;
+        }
         //ISSQN
         $this->stdISSQNTot = new stdClass();
         $this->stdISSQNTot->vServ = 0;
@@ -1223,6 +1240,18 @@ final class Make
                 true,
                 "W01a vProdLiqTot - Valor Total Líquido dos Produtos ou Serviços (sem tributos)"
             );
+        }
+        //NT2026.012 - W01b a W01j, só os que algum item informou
+        foreach (self::TOT_FINAL as $id => $campo) {
+            if ($this->stdTot->$campo !== null) {
+                $this->dom->addChild(
+                    $total,
+                    $campo . 'Tot',
+                    $this->conditionalNumberFormatting($this->stdTot->$campo),
+                    true,
+                    "$id {$campo}Tot - Total de $campo dos itens"
+                );
+            }
         }
         //Grupo Totais referentes ao ICMS
         if (empty($this->dataICMSTot)) {
